@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>e-OT EDHTAR | Sistem Rekod OT | Google Sheets Sync</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body { background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); min-height: 100vh; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-radius: 1.5rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); border: 1px solid rgba(255,255,255,0.3); }
+        .btn-primary { background: linear-gradient(135deg, #6366f1, #8b5cf6); transition: all 0.2s; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(99,102,241,0.4); }
+        .btn-success { background: linear-gradient(135deg, #10b981, #059669); }
+        .btn-warning { background: linear-gradient(135deg, #f59e0b, #d97706); }
+        .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); }
+        .btn-info { background: linear-gradient(135deg, #06b6d4, #0891b2); }
+        .toast-notif { position: fixed; bottom: 20px; right: 20px; z-index: 1000; animation: slideIn 0.3s ease; background: #1f2937; color: white; padding: 12px 20px; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2); display: flex; align-items: center; gap: 10px; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); z-index: 2000; display: flex; align-items: center; justify-content: center; }
+        .hidden-overlay { display: none !important; }
+        .notification-badge { position: absolute; top: -5px; right: -5px; background: #ef4444; color: white; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; display: flex; align-items: center; justify-content: center; }
+        .online-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background-color: #10b981; box-shadow: 0 0 5px #10b981; margin-right: 6px; animation: pulse 2s infinite; }
+        .offline-dot { background-color: #ef4444; animation: none; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+        .dark-mode body { background: linear-gradient(135deg, #020617 0%, #0f172a 100%); }
+        .dark-mode .glass-card { background: rgba(30, 41, 59, 0.95); color: #e2e8f0; }
+        .dark-mode input, .dark-mode select { background: #1e293b; color: white; border-color: #475569; }
+        .chart-container { position: relative; height: 250px; width: 100%; }
+        .gaji-preview { background: linear-gradient(135deg, #10b98120, #05966920); border-left: 4px solid #10b981; }
+        @media print { .no-print { display: none !important; } body { background: white; } .glass-card { background: white; box-shadow: none; } }
+    </style>
+</head>
+<body id="appBody">
+
+<!-- LOGIN OVERLAY -->
+<div id="loginOverlay" class="login-overlay">
+    <div class="glass-card p-8 w-full max-w-md mx-4">
+        <div class="text-center mb-6">
+            <i class="fas fa-stethoscope text-5xl text-indigo-600 mb-3"></i>
+            <h1 class="text-2xl font-bold text-gray-800">e-OT EDHTAR</h1>
+            <p class="text-gray-500 text-sm">Sistem Rekod OT & Gaji Pintar</p>
+        </div>
+        <div class="space-y-4">
+            <div><label class="block text-gray-700 font-semibold mb-1">Username</label><input type="text" id="loginUsername" placeholder="admin / penyelia" class="w-full p-3 rounded-xl border border-gray-200"></div>
+            <div><label class="block text-gray-700 font-semibold mb-1">Password</label><input type="password" id="loginPassword" placeholder="********" class="w-full p-3 rounded-xl border border-gray-200"></div>
+            <button id="loginBtn" class="btn-primary w-full text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2"><i class="fas fa-sign-in-alt"></i> Log Masuk</button>
+            <div id="loginError" class="text-red-500 text-sm text-center hidden"><i class="fas fa-exclamation-circle"></i> Username atau password salah!</div>
+        </div>
+        <div class="mt-6 pt-4 border-t border-gray-200 text-center text-xs text-gray-400">
+            <p>🔐 Jabatan Kecemasan Dan Trauma</p>
+            <p class="mt-1"><i class="fas fa-cloud-upload-alt"></i> Hospital Tengku Ampuan Rahimah Klang</p>
+        </div>
+    </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="mainApp" style="display: none;">
+<div class="max-w-7xl mx-auto p-4 md:p-6">
+    <!-- HEADER -->
+    <div class="flex justify-between items-center mb-6 flex-wrap gap-3 no-print">
+        <div>
+            <h1 class="text-3xl md:text-4xl font-extrabold text-white flex items-center gap-3">
+                <i class="fas fa-stethoscope"></i> e-OT EDHTAR
+                <span class="text-xs bg-emerald-500 px-2 py-1 rounded-full">Auto Gaji Tahunan</span>
+            </h1>
+            <p class="text-indigo-200 font-medium"><i class="fas fa-cloud-upload-alt"></i> Sync Automatik | Google Sheets</p>
+        </div>
+        <div class="flex gap-3 items-center">
+            <div id="connectionStatus" class="bg-white/10 backdrop-blur rounded-xl px-4 py-2 text-white text-sm flex items-center gap-2">
+                <span id="statusDot" class="online-dot"></span>
+                <span id="statusText">Tersambung ke Cloud</span>
+            </div>
+            <button id="darkModeToggle" class="bg-white/10 backdrop-blur rounded-xl px-3 py-2 text-white"><i class="fas fa-moon"></i></button>
+            <div class="relative">
+                <button id="notificationBell" class="bg-white/10 backdrop-blur rounded-xl px-3 py-2 text-white"><i class="fas fa-bell"></i><span id="notificationCount" class="notification-badge" style="display:none;">0</span></button>
+                <div id="notificationPanel" class="absolute right-0 mt-2 w-80 glass-card hidden z-50 rounded-xl overflow-hidden"></div>
+            </div>
+            <div class="bg-white/10 backdrop-blur rounded-2xl px-5 py-2 text-white">
+                <div class="text-sm"><i class="far fa-calendar-alt"></i> <span id="currentDate"></span></div>
+                <div class="text-lg font-bold"><i class="fas fa-users"></i> <span id="totalStaffCount">0</span> Staf</div>
+            </div>
+            <button id="forceSyncBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl flex items-center gap-2"><i class="fas fa-cloud-upload-alt"></i><span>Sync</span></button>
+            <button id="logoutBtn" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl flex items-center gap-2"><i class="fas fa-sign-out-alt"></i></button>
+        </div>
+    </div>
+
+    <div class="mb-4 flex justify-between items-center no-print">
+        <div class="bg-white/10 backdrop-blur rounded-xl px-4 py-2 text-white text-sm">
+            <i class="fas fa-user-shield"></i> Log masuk sebagai: <span id="currentUserRole" class="font-bold"></span>
+            <span id="userRoleBadge" class="ml-2 px-2 py-0.5 rounded-full text-xs"></span>
+        </div>
+        <div class="flex gap-2">
+            <button id="exportExcelBtn" class="bg-green-700 hover:bg-green-800 text-white px-3 py-1 rounded-lg text-sm"><i class="fas fa-file-excel"></i> Export Excel</button>
+            <button id="exportPDFBtn" class="bg-red-700 hover:bg-red-800 text-white px-3 py-1 rounded-lg text-sm"><i class="fas fa-file-pdf"></i> Export PDF</button>
+        </div>
+    </div>
+
+    <!-- STATS CARDS -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 no-print">
+        <div class="glass-card p-4 hover:scale-105 transition-transform"><div class="flex justify-between"><div><p class="text-gray-500 text-sm">📊 Jumlah OT Bulan Ini</p><p class="text-2xl font-bold" id="totalOTLastMonth">RM 0</p><p class="text-xs text-gray-400" id="otLastMonthPeriod">-</p></div><i class="fas fa-calendar-alt text-3xl text-blue-500"></i></div></div>
+        <div class="glass-card p-4 hover:scale-105 transition-transform"><div class="flex justify-between"><div><p class="text-gray-500 text-sm">📈 Purata OT Setiap Staf</p><p class="text-2xl font-bold" id="avgOTStaff">RM 0</p><p class="text-xs text-gray-400"><span id="activeStaffCount">0</span> staf aktif</p></div><i class="fas fa-chart-line text-3xl text-green-500"></i></div></div>
+        <div class="glass-card p-4 hover:scale-105 transition-transform"><div class="flex justify-between"><div><p class="text-gray-500 text-sm">🏆 Top Performer OT</p><p class="text-lg font-bold truncate w-32" id="topPerformer">-</p><p class="text-xs text-amber-500" id="topPerformerAmount">RM 0</p></div><i class="fas fa-trophy text-3xl text-yellow-500"></i></div></div>
+        <div class="glass-card p-4 hover:scale-105 transition-transform"><div class="flex justify-between"><div><p class="text-gray-500 text-sm">⚠️ Warning (> 1/3 Gaji)</p><p class="text-2xl font-bold text-red-500" id="warningCount">0</p><p class="text-xs text-red-400">perlu perhatian</p></div><i class="fas fa-exclamation-triangle text-3xl text-red-500"></i></div></div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 no-print">
+        <div class="glass-card p-5"><h3 class="font-bold text-gray-800 mb-3"><i class="fas fa-chart-line text-blue-500"></i> Trend OT 6 Bulan</h3><div class="chart-container"><canvas id="otTrendChart"></canvas></div></div>
+        <div class="glass-card p-5"><h3 class="font-bold text-gray-800 mb-3"><i class="fas fa-chart-pie text-purple-500"></i> Taburan Gaji & OT</h3><div class="chart-container"><canvas id="distributionChart"></canvas></div></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- ADD STAFF SECTION (ADMIN ONLY) -->
+        <div id="addStaffSection" class="glass-card p-5 no-print" style="display: none;">
+            <div class="flex items-center gap-2 border-b pb-3 mb-4"><i class="fas fa-user-plus text-2xl text-indigo-700"></i><h2 class="text-xl font-bold text-gray-800">📝 Tambah Staf Baru</h2></div>
+            <div class="space-y-4">
+                <input type="text" id="newStaffName" placeholder="Nama Penuh" class="w-full p-3 rounded-xl border">
+                <input type="text" id="newStaffJawatan" placeholder="Jawatan / Gred" class="w-full p-3 rounded-xl border">
+                <select id="newStaffDepartment" class="w-full p-3 rounded-xl border">
+                    <option value="Kecemasan">🚑 Kecemasan</option>
+                </select>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="block text-gray-600 text-sm">📅 Tarikh Lapor Diri</label><input type="date" id="newStaffTarikhLapor" class="w-full p-3 rounded-xl border"></div>
+                    <div><label class="block text-gray-600 text-sm">💰 Gaji Hakiki Jawatan Terkini (RM)</label><input type="number" id="newStaffGajiPokok" placeholder="0.00" step="0.01" class="w-full p-3 rounded-xl border"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="block text-gray-600 text-sm">📈 Kenaikan Tahunan (RM)</label><input type="number" id="newStaffKenaikan" placeholder="cth: 250" step="0.01" class="w-full p-3 rounded-xl border"></div>
+                    <div><label class="block text-gray-600 text-sm">🎯 Tahun Semasa</label><input type="number" id="currentYearForCalc" readonly class="w-full p-3 rounded-xl border bg-gray-100"></div>
+                </div>
+                <div id="gajiPreview" class="gaji-preview p-3 rounded-xl hidden">
+                    <div class="flex justify-between"><span class="font-semibold">Gaji Semasa:</span><span id="previewGajiAmount" class="text-xl font-bold text-green-600">RM 0</span></div>
+                    <div class="text-xs text-gray-500"><span id="previewYearsOfService">0</span> tahun perkhidmatan | Kenaikan: RM <span id="previewTotalKenaikan">0</span></div>
+                </div>
+                <button id="addStaffBtn" class="btn-primary w-full text-white py-3 rounded-xl font-bold"><i class="fas fa-save"></i> Simpan & Sync</button>
+            </div>
+        </div>
+
+        <!-- OT INPUT SECTION (ALL USERS) -->
+        <div class="lg:col-span-2 glass-card p-5">
+            <div class="flex items-center gap-2 border-b pb-3 mb-4"><i class="fas fa-money-bill-wave text-2xl text-emerald-700"></i><h2 class="text-xl font-bold text-gray-800">💰 Input Elaun OT</h2></div>
+            <div class="mb-4 bg-amber-50 p-3 rounded-xl text-sm text-amber-700"><i class="fas fa-cloud-upload-alt mr-2"></i> Data disimpan terus ke Google Sheet. Gaji staf dikira automatik.</div>
+            <div class="mb-4 flex gap-3 flex-wrap">
+                <select id="currentOTMonth" class="p-2 rounded-xl border flex-1"></select>
+                <input type="number" id="currentOTYear" class="p-2 rounded-xl border w-28" value="2026">
+                <button id="refreshOTDisplayBtn" class="bg-indigo-100 hover:bg-indigo-200 px-4 rounded-xl"><i class="fas fa-sync-alt"></i></button>
+                <button id="smartCalcBtn" class="btn-info text-white px-4 py-2 rounded-xl"><i class="fas fa-robot"></i> Smart Calc</button>
+            </div>
+            <div class="mb-4 flex gap-3">
+                <input type="text" id="searchStaffName" placeholder="🔍 Cari nama staf..." class="flex-1 p-3 rounded-xl border">
+                <button id="searchBtn" class="btn-primary px-6 py-3 rounded-xl">Cari</button>
+                <button id="clearSearchBtn" class="bg-gray-200 hover:bg-gray-300 px-5 rounded-xl">Kosongkan</button>
+            </div>
+            <div class="staff-list-container max-h-[500px] overflow-y-auto" id="staffOTListContainer"></div>
+        </div>
+    </div>
+
+    <!-- PRINT BUTTONS -->
+    <div class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3 no-print">
+        <button id="printOTOnlyBtn" class="btn-info text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2"><i class="fas fa-clock"></i> Print OT</button>
+        <button id="printGajiOnlyBtn" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2"><i class="fas fa-money-bill"></i> Print Gaji</button>
+        <button id="printFullBtn" class="btn-success text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2"><i class="fas fa-print"></i> Print Lengkap</button>
+        <button id="openReportBtn" class="btn-warning text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2"><i class="fas fa-chart-pie"></i> Laporan 1/3 Gaji</button>
+    </div>
+
+    <!-- SUMMARY TABLE -->
+    <div class="mt-6 glass-card p-5">
+        <h2 class="text-xl font-bold text-gray-800 mb-4">📊 Ringkasan Rekod Staf</h2>
+        <div class="overflow-x-auto">
+            <table class="min-w-full bg-white rounded-2xl overflow-hidden">
+                <thead class="bg-gradient-to-r from-indigo-100 to-purple-100">
+                    <tr><th class="px-4 py-3">Nama</th><th>Jawatan</th><th>Jabatan</th><th>Tahun Perkhidmatan</th><th>Gaji Semasa</th><th>Elaun OT</th><th>Total Gaji</th><th class="text-center">Tindakan</th></tr>
+                </thead>
+                <tbody id="summaryTableBody"></tbody>
+            </table>
+        </div>
+        <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+            <div class="bg-indigo-50 rounded-xl p-3 text-center"><span class="font-bold" id="totalGajiKeseluruhan">RM 0</span><br>Jumlah Gaji</div>
+            <div class="bg-green-50 rounded-xl p-3 text-center"><span class="font-bold" id="totalElaunOTFooter">RM 0</span><br>Jumlah OT</div>
+            <div class="bg-amber-50 rounded-xl p-3 text-center"><span class="font-bold" id="totalStaffFooter">0</span><br>Jumlah Staf</div>
+            <div class="bg-purple-50 rounded-xl p-3 text-center"><span class="font-bold" id="avgGajiFooter">RM 0</span><br>Purata Gaji</div>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- EDIT STAFF MODAL (ADMIN ONLY) -->
+<div id="editModal" class="fixed inset-0 bg-black/70 z-50 flex items-center justify-center hidden">
+    <div class="glass-card p-6 w-full max-w-md">
+        <div class="flex justify-between border-b pb-3 mb-4"><h2 class="text-xl font-bold">✏️ Edit Staf</h2><button id="closeEditModal" class="text-2xl">&times;</button></div>
+        <input type="hidden" id="editStaffId">
+        <div class="space-y-4">
+            <input type="text" id="editStaffName" placeholder="Nama" class="w-full p-3 rounded-xl border">
+            <input type="text" id="editStaffJawatan" placeholder="Jawatan" class="w-full p-3 rounded-xl border">
+            <select id="editStaffDepartment" class="w-full p-3 rounded-xl border"><option value="Kecemasan">Kecemasan</option><option value="Trauma">Trauma</option><option value="Rawat Rapi">Rawat Rapi</option><option value="Pembedahan">Pembedahan</option></select>
+            <input type="date" id="editStaffTarikhLapor" class="w-full p-3 rounded-xl border">
+            <input type="number" id="editStaffGajiPokok" placeholder="Gaji Pokok Permulaan" step="0.01" class="w-full p-3 rounded-xl border">
+            <input type="number" id="editStaffKenaikan" placeholder="Kenaikan Tahunan" step="0.01" class="w-full p-3 rounded-xl border">
+            <button id="saveEditBtn" class="btn-primary w-full text-white py-3 rounded-xl font-bold"><i class="fas fa-save"></i> Simpan Perubahan</button>
+        </div>
+    </div>
+</div>
+
+<!-- REPORT MODAL -->
+<div id="reportModal" class="fixed inset-0 bg-black/70 z-50 flex items-center justify-center hidden">
+    <div class="glass-card p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+        <div class="flex justify-between border-b pb-3 mb-4"><h2 class="text-xl font-bold">📊 Laporan Analisis OT (1/3 Gaji)</h2><button id="closeReportBtn" class="text-2xl">&times;</button></div>
+        <div class="flex gap-3 mb-4"><select id="reportMonth" class="p-2 rounded-xl border"></select><input type="number" id="reportYear" class="p-2 rounded-xl border w-24" value="2026"><button id="refreshReportBtn" class="btn-primary px-4 rounded-xl">Muat</button><button id="printReportBtn" class="btn-warning px-4 rounded-xl"><i class="fas fa-print"></i> Print</button></div>
+        <div class="bg-red-50 p-3 rounded-xl mb-4 text-sm"><strong>🔴 Melebihi Had:</strong> OT > 33.33% dari gaji semasa</div>
+        <div class="mb-6"><h3 class="font-bold text-red-600 mb-2">⚠️ Staf Melebihi Had</h3><div class="border rounded-xl"><table class="min-w-full"><thead class="bg-red-50"><tr><th>Nama</th><th>Gaji Semasa</th><th>OT</th><th>Had 1/3</th><th>%</th></tr></thead><tbody id="exceedTableBody"></tbody></table></div></div>
+        <div><h3 class="font-bold text-green-600 mb-2">✅ Staf Dalam Had</h3><div class="border rounded-xl"><table class="min-w-full"><thead class="bg-green-50"><tr><th>Nama</th><th>Gaji Semasa</th><th>OT</th><th>Had 1/3</th><th>%</th></tr></thead><tbody id="safeTableBody"></tbody></table></div></div>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// ⚠️ GANTIKAN URL INI DENGAN APPS SCRIPT URL ANDA ⚠️
+// ============================================================
+const GOOGLE_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbwcoD3Lp63vO_s-i2j-E7fFiZUUlX2H6bQir2XBjYnRjx4RyNVg8_A2QiYjMsxd7TXeXQ/exec";
+
+// USERS dengan role
+const USERS = {
+    admin: { password: "admin123", role: "admin", roleName: "ADMINISTRATOR", badge: "👑 Admin" },
+    penyelia: { password: "penyelia123", role: "penyelia", roleName: "PENYELIA", badge: "📋 Penyelia" }
+};
+
+let currentUser = null, staffData = [], otRecords = [], currentSearchTerm = '', notifications = [], darkMode = false;
+let otTrendChart, distributionChart, isSyncing = false;
+const monthShort = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogos', 'Sep', 'Okt', 'Nov', 'Dis'];
+const monthNames = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+
+// ==================== FUNGSI PENGIRAAN GAJI AUTOMATIK ====================
+function calculateCurrentSalary(gajiPokokPermulaan, tarikhLaporDiri, kenaikanTahunan, tahunSemasa) {
+    if (!tarikhLaporDiri || !gajiPokokPermulaan) return { gajiSemasa: gajiPokokPermulaan || 0, yearsOfService: 0, totalKenaikan: 0 };
+    const startDate = new Date(tarikhLaporDiri);
+    const currentYear = tahunSemasa || new Date().getFullYear();
+    const startYear = startDate.getFullYear();
+    let yearsOfService = currentYear - startYear;
+    if (yearsOfService < 0) yearsOfService = 0;
+    const totalKenaikan = yearsOfService * (kenaikanTahunan || 0);
+    const gajiSemasa = (gajiPokokPermulaan || 0) + totalKenaikan;
+    return { gajiSemasa: Math.round(gajiSemasa * 100) / 100, yearsOfService, totalKenaikan };
+}
+
+function getStaffCurrentSalary(staff, yearForCalculation = null) {
+    const tahun = yearForCalculation || parseInt(document.getElementById("currentOTYear")?.value) || new Date().getFullYear();
+    return calculateCurrentSalary(staff.gajiPokokPermulaan, staff.tarikhLaporDiri, staff.kenaikanTahunan, tahun).gajiSemasa;
+}
+
+// ==================== FUNGSI ASAS ====================
+function showToast(msg, isErr = false) {
+    const t = document.createElement('div'); t.className = "toast-notif"; t.innerHTML = `<i class="fas ${isErr ? 'fa-exclamation-triangle' : 'fa-check-circle'}"></i> ${msg}`;
+    t.style.background = isErr ? '#dc2626' : '#1f2937'; document.body.appendChild(t); setTimeout(() => t.remove(), 3000);
+}
+
+function addNotification(title, msg) { 
+    notifications.unshift({ id: Date.now(), title, message: msg, read: false, timestamp: new Date() }); 
+    if (notifications.length > 20) notifications.pop(); 
+    updateNotifBadge(); 
+    localStorage.setItem('eot_notifs', JSON.stringify(notifications)); 
+}
+
+function updateNotifBadge() { 
+    const u = notifications.filter(n => !n.read).length; 
+    const b = document.getElementById('notificationCount'); 
+    if (u > 0) { b.style.display = 'flex'; b.innerText = u; } else b.style.display = 'none'; 
+}
+
+function loadNotifications() { 
+    const s = localStorage.getItem('eot_notifs'); 
+    if (s) notifications = JSON.parse(s); 
+    updateNotifBadge(); 
+}
+
+// ==================== JSONP HELPER FUNCTION ====================
+function jsonpRequest(url, callbackName, timeout = 30000) {
+    return new Promise((resolve, reject) => {
+        // Create callback function
+        window[callbackName] = function(data) {
+            cleanup();
+            resolve(data);
+        };
+        
+        // Create script element
+        const script = document.createElement('script');
+        script.src = url;
+        script.onerror = function() {
+            cleanup();
+            reject(new Error('JSONP request failed - network error'));
+        };
+        
+        function cleanup() {
+            delete window[callbackName];
+            if (script.parentNode) script.parentNode.removeChild(script);
+            clearTimeout(timeoutId);
+        }
+        
+        // Timeout
+        const timeoutId = setTimeout(() => {
+            cleanup();
+            reject(new Error('JSONP request timeout'));
+        }, timeout);
+        
+        document.body.appendChild(script);
+    });
+}
+
+// ==================== GOOGLE SHEET SYNC FUNCTIONS (JSONP VERSION) ====================
+async function loadFromGoogleSheet() {
+    try {
+        updateConnectionStatus('connecting');
+        showToast('🔄 Menghubungi Google Sheet...');
+        
+        const callbackName = 'jsonp_callback_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+        const url = `${GOOGLE_SHEET_API_URL}?action=getData&callback=${callbackName}&t=${Date.now()}`;
+        
+        console.log('Loading from:', url);
+        const data = await jsonpRequest(url, callbackName);
+        console.log('Loaded data:', data);
+        
+        if (data.success && data.data) {
+            staffData = (data.data.staff || []).map(s => ({ 
+                ...s, 
+                id: String(s.id || Date.now()),
+                gajiPokokPermulaan: Number(s.gajiPokokPermulaan) || 0,
+                kenaikanTahunan: Number(s.kenaikanTahunan) || 0
+            }));
+            
+            otRecords = (data.data.ot || []).map(o => ({
+                ...o,
+                staffId: String(o.staffId),
+                elaunOT: Number(o.elaunOT) || 0,
+                year: Number(o.year) || new Date().getFullYear(),
+                month: Number(o.month) || 1
+            }));
+            
+            saveToLocalBackup();
+            updateConnectionStatus('online');
+            renderAll(); 
+            updateDashboard(); 
+            updateCharts();
+            showToast('✅ Data loaded from Google Sheet');
+            addNotification('Sync Berjaya', 'Data dimuat dari Google Sheet');
+            return true;
+        } else {
+            throw new Error(data.error || 'Invalid response');
+        }
+    } catch(e) { 
+        console.error('Load error:', e); 
+        updateConnectionStatus('offline'); 
+        loadLocalBackup(); 
+        if(staffData.length > 0) { 
+            renderAll(); 
+            updateDashboard(); 
+            updateCharts(); 
+            showToast('⚠️ Offline mode - using local data', true);
+        } else {
+            // Add sample data if empty
+            addSampleData();
+        }
+        return false;
+    }
+}
+
+async function syncToGoogleSheet() {
+    if (isSyncing) return;
+    isSyncing = true;
+    const btn = document.getElementById('forceSyncBtn');
+    const origHtml = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...'; 
+    btn.disabled = true;
+    
+    try {
+        const syncData = {
+            action: 'syncAll',
+            staff: staffData.map(s => ({
+                id: String(s.id),
+                nama: s.nama || '',
+                jawatan: s.jawatan || '',
+                jabatan: s.jabatan || '',
+                tarikhLaporDiri: s.tarikhLaporDiri || '',
+                gajiPokokPermulaan: Number(s.gajiPokokPermulaan) || 0,
+                kenaikanTahunan: Number(s.kenaikanTahunan) || 0,
+                createdAt: s.createdAt || new Date().toISOString()
+            })),
+            ot: otRecords.map(o => ({
+                staffId: String(o.staffId),
+                year: Number(o.year),
+                month: Number(o.month),
+                elaunOT: Number(o.elaunOT) || 0
+            }))
+        };
+        
+        // Use JSONP for POST (via GET with callback)
+        const callbackName = 'jsonp_callback_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+        const encodedData = encodeURIComponent(JSON.stringify(syncData));
+        const url = `${GOOGLE_SHEET_API_URL}?action=syncAll&data=${encodedData}&callback=${callbackName}&t=${Date.now()}`;
+        
+        console.log('Syncing to:', url);
+        const result = await jsonpRequest(url, callbackName, 60000);
+        console.log('Sync result:', result);
+        
+        if (result.success) {
+            showToast('✅ Data saved to Google Sheet!');
+            updateConnectionStatus('online');
+            saveToLocalBackup();
+            addNotification('Sync Berjaya', 'Data diselaraskan ke cloud');
+        } else {
+            throw new Error(result.error || 'Sync failed');
+        }
+    } catch(e) { 
+        console.error('Sync error:', e);
+        showToast('⚠️ Gagal sync ke cloud, data disimpan secara lokal', true); 
+        updateConnectionStatus('offline'); 
+        saveToLocalBackup(); 
+        addNotification('Sync Gagal', 'Data hanya disimpan tempatan');
+    } finally { 
+        isSyncing = false; 
+        btn.innerHTML = origHtml; 
+        btn.disabled = false; 
+    }
+}
+
+function saveToLocalBackup() { 
+    localStorage.setItem('eot_staff', JSON.stringify(staffData)); 
+    localStorage.setItem('eot_ot', JSON.stringify(otRecords)); 
+}
+
+function loadLocalBackup() { 
+    const savedStaff = localStorage.getItem('eot_staff'); 
+    const savedOT = localStorage.getItem('eot_ot'); 
+    if (savedStaff) staffData = JSON.parse(savedStaff);
+    if (savedOT) otRecords = JSON.parse(savedOT);
+}
+
+function addSampleData() {
+    if (staffData.length === 0) {
+        staffData.push({
+            id: '1',
+            nama: 'Ahmad Bin Abdullah',
+            jawatan: 'Pegawai Perubatan',
+            jabatan: 'Kecemasan',
+            tarikhLaporDiri: '2020-01-15',
+            gajiPokokPermulaan: 3500,
+            kenaikanTahunan: 250,
+            createdAt: new Date().toISOString()
+        });
+        
+        staffData.push({
+            id: '2',
+            nama: 'Siti binti Mohd',
+            jawatan: 'Jururawat',
+            jabatan: 'Rawat Rapi',
+            tarikhLaporDiri: '2021-06-01',
+            gajiPokokPermulaan: 2800,
+            kenaikanTahunan: 200,
+            createdAt: new Date().toISOString()
+        });
+        
+        otRecords.push({
+            staffId: '1',
+            year: 2026,
+            month: 4,
+            elaunOT: 450
+        });
+        
+        otRecords.push({
+            staffId: '2',
+            year: 2026,
+            month: 4,
+            elaunOT: 300
+        });
+        
+        saveToLocalBackup();
+        renderAll();
+        updateDashboard();
+        updateCharts();
+        showToast('📋 Sample data added');
+    }
+}
+
+function updateConnectionStatus(status) { 
+    const dot = document.getElementById('statusDot'), txt = document.getElementById('statusText'); 
+    if (status === 'online') { 
+        dot.className = 'online-dot'; 
+        txt.innerHTML = '☁️ Google Sheet Tersambung'; 
+    } else if (status === 'offline') { 
+        dot.className = 'offline-dot'; 
+        txt.innerHTML = '📱 Mod Offline (Lokal)'; 
+    } else { 
+        dot.className = 'offline-dot'; 
+        txt.innerHTML = '🔄 Menyambung...'; 
+    } 
+}
+
+function getOTRecord(id, y, m) { 
+    return otRecords.find(r => String(r.staffId) === String(id) && r.year == y && r.month == m); 
+}
+
+async function setOTRecord(id, y, m, val) { 
+    const idx = otRecords.findIndex(r => String(r.staffId) === String(id) && r.year == y && r.month == m); 
+    if (idx !== -1) otRecords[idx].elaunOT = val; 
+    else otRecords.push({ staffId: String(id), year: y, month: m, elaunOT: val }); 
+    saveToLocalBackup(); 
+    await syncToGoogleSheet(); 
+    renderAll(); 
+    updateDashboard(); 
+    updateCharts(); 
+}
+
+// ==================== RENDER FUNCTIONS ====================
+function renderStaffOTList() {
+    const c = document.getElementById("staffOTListContainer"), m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value);
+    let filtered = currentSearchTerm ? staffData.filter(s => s.nama && s.nama.toLowerCase().includes(currentSearchTerm.toLowerCase())) : staffData;
+    if (!filtered.length) { c.innerHTML = '<div class="text-center py-8 text-gray-500">Tiada staf</div>'; return; }
+    c.innerHTML = filtered.map(s => { 
+        const ot = getOTRecord(s.id, y, m); const curr = ot ? ot.elaunOT : 0; 
+        const gajiSemasa = getStaffCurrentSalary(s, y);
+        const limit = gajiSemasa * (1/3); const exceed = curr > limit; 
+        const tahunPerkhidmatan = calculateCurrentSalary(s.gajiPokokPermulaan, s.tarikhLaporDiri, s.kenaikanTahunan, y).yearsOfService;
+        return `<div class="bg-white rounded-xl p-3 border mb-2 ${exceed ? 'border-red-400 bg-red-50' : 'border-green-300'}">
+            <div class="flex justify-between flex-wrap gap-2"><div><div class="font-semibold">${escapeHtml(s.nama)}</div><div class="text-xs text-gray-500">${escapeHtml(s.jawatan) || '-'} | ${s.jabatan} | Tahun ke-${tahunPerkhidmatan}</div>
+            <div class="text-xs text-gray-600">💰 Gaji semasa: RM ${gajiSemasa.toFixed(2)} | Had 1/3: RM ${limit.toFixed(2)}</div>
+            <div class="text-xs ${exceed ? 'text-red-600' : 'text-green-600'}">${exceed ? '⚠️ OT > 1/3 Gaji' : '✅ OT ≤ 1/3 Gaji'}</div></div>
+            <div class="flex gap-2"><input type="number" id="ot_${s.id}" value="${curr}" step="0.01" class="w-32 p-2 rounded-xl border text-right"><button onclick="window.updateOTForStaff('${s.id}')" class="bg-emerald-600 text-white px-3 py-2 rounded-xl text-sm"><i class="fas fa-save"></i> Simpan</button></div></div></div>`; 
+    }).join('');
+}
+
+function escapeHtml(str) {
+    if(!str) return '';
+    return str.replace(/[&<>]/g, function(m) {
+        if(m === '&') return '&amp;';
+        if(m === '<') return '&lt;';
+        if(m === '>') return '&gt;';
+        return m;
+    });
+}
+
+function renderSummaryTable() {
+    const t = document.getElementById("summaryTableBody"), m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value);
+    let totalG = 0, totalE = 0;
+    const isAdmin = currentUser && currentUser.role === 'admin';
+    t.innerHTML = staffData.map(s => { 
+        const ot = getOTRecord(s.id, y, m); const elaun = ot ? ot.elaunOT : 0; 
+        const gajiSemasa = getStaffCurrentSalary(s, y);
+        const tahunPerkhidmatan = calculateCurrentSalary(s.gajiPokokPermulaan, s.tarikhLaporDiri, s.kenaikanTahunan, y).yearsOfService;
+        const totalGaji = gajiSemasa + elaun; totalG += totalGaji; totalE += elaun;
+        return `<tr class="border-b"><td class="px-4 py-2">${escapeHtml(s.nama)}</td><td class="px-4 py-2">${escapeHtml(s.jawatan) || '-'}</td><td class="px-4 py-2">${s.jabatan}</td>
+        <td class="px-4 py-2">${tahunPerkhidmatan} tahun</td><td class="px-4 py-2">RM ${gajiSemasa.toFixed(2)}</td>
+        <td class="px-4 py-2">RM ${elaun.toFixed(2)}</td><td class="px-4 py-2 font-bold text-indigo-600">RM ${totalGaji.toFixed(2)}</td>
+        <td class="px-4 py-2 text-center">${isAdmin ? `<button onclick="window.openEditModal('${s.id}')" class="text-blue-500 mr-2"><i class="fas fa-edit"></i></button><button onclick="window.deleteStaff('${s.id}')" class="text-red-500"><i class="fas fa-trash"></i></button>` : '<span class="text-gray-400 text-xs">Hanya admin</span>'}</td></tr>`; 
+    }).join('');
+    document.getElementById("totalGajiKeseluruhan").innerHTML = `RM ${totalG.toFixed(2)}`; 
+    document.getElementById("totalElaunOTFooter").innerHTML = `RM ${totalE.toFixed(2)}`; 
+    document.getElementById("totalStaffFooter").innerHTML = staffData.length; 
+    document.getElementById("avgGajiFooter").innerHTML = `RM ${staffData.length ? (totalG/staffData.length).toFixed(2) : 0}`; 
+    document.getElementById("totalStaffCount").innerHTML = staffData.length;
+}
+
+function renderAll() { 
+    if(staffData.length) renderStaffOTList(); 
+    renderSummaryTable(); 
+}
+
+function updateDashboard() {
+    const m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value);
+    let totalOT = 0, staffOT = 0, highest = { nama: "", amount: 0 }, warn = 0;
+    staffData.forEach(s => { const ot = getOTRecord(s.id, y, m); const val = ot ? ot.elaunOT : 0; const gajiSemasa = getStaffCurrentSalary(s, y);
+        if (val > 0) { totalOT += val; staffOT++; if (val > highest.amount) highest = { nama: s.nama, amount: val }; if (val > gajiSemasa * (1/3)) warn++; } });
+    document.getElementById("totalOTLastMonth").innerHTML = `RM ${totalOT.toFixed(2)}`; 
+    document.getElementById("otLastMonthPeriod").innerHTML = `${monthShort[m-1]} ${y}`;
+    document.getElementById("avgOTStaff").innerHTML = `RM ${staffOT ? (totalOT/staffOT).toFixed(2) : 0}`; 
+    document.getElementById("topPerformer").innerHTML = highest.nama || "-";
+    document.getElementById("topPerformerAmount").innerHTML = `RM ${highest.amount.toFixed(2)}`; 
+    document.getElementById("warningCount").innerHTML = warn; 
+    document.getElementById("activeStaffCount").innerHTML = staffOT;
+}
+
+function updateCharts() {
+    const y = parseInt(document.getElementById("currentOTYear").value), m = parseInt(document.getElementById("currentOTMonth").value);
+    let months = [], data = [], totalG = 0, totalO = 0;
+    for (let i = 5; i >= 0; i--) { let mm = m - i, yy = y; if (mm <= 0) { mm += 12; yy--; } months.push(monthShort[mm-1]); let sum = 0; staffData.forEach(s => { const ot = getOTRecord(s.id, yy, mm); if (ot) sum += ot.elaunOT; }); data.push(sum); }
+    if (otTrendChart) otTrendChart.destroy(); 
+    const ctx1 = document.getElementById('otTrendChart').getContext('2d'); 
+    otTrendChart = new Chart(ctx1, { type: 'line', data: { labels: months, datasets: [{ label: 'Jumlah OT (RM)', data, borderColor: '#6366f1', backgroundColor: 'rgba(99,102,241,0.1)', fill: true, tension: 0.3 }] }, options: { responsive: true, maintainAspectRatio: false } });
+    staffData.forEach(s => { totalG += getStaffCurrentSalary(s, y); }); 
+    otRecords.forEach(o => { if (o.year == y) totalO += o.elaunOT; });
+    if (distributionChart) distributionChart.destroy(); 
+    const ctx2 = document.getElementById('distributionChart').getContext('2d');
+    distributionChart = new Chart(ctx2, { type: 'doughnut', data: { labels: ['Gaji Hakiki', 'Elaun OT'], datasets: [{ data: [totalG, totalO], backgroundColor: ['#10b981', '#f59e0b'] }] }, options: { responsive: true, maintainAspectRatio: false } });
+}
+
+// ==================== CRUD OPERATIONS (ADMIN ONLY) ====================
+async function addStaff(nama, jawatan, jabatan, tarikhLaporDiri, gajiPokokPermulaan, kenaikanTahunan) {
+    const tahunSemasa = new Date().getFullYear();
+    const newStaff = { id: Date.now().toString(), nama, jawatan, jabatan, tarikhLaporDiri, gajiPokokPermulaan: parseFloat(gajiPokokPermulaan), kenaikanTahunan: parseFloat(kenaikanTahunan), createdAt: new Date().toISOString() };
+    staffData.push(newStaff); 
+    saveToLocalBackup(); 
+    await syncToGoogleSheet(); 
+    renderAll(); 
+    updateDashboard(); 
+    updateCharts(); 
+    showToast(`✅ ${nama} ditambah`); 
+    addNotification('Staf Baru', `${nama} ditambah ke sistem`);
+}
+
+window.deleteStaff = async function(id) { 
+    if (currentUser && currentUser.role !== 'admin') { showToast('Hanya admin boleh padam staf', true); return; }
+    if (confirm("Padam staf ini?")) { 
+        const staff = staffData.find(s => s.id == id);
+        staffData = staffData.filter(s => s.id != id); 
+        otRecords = otRecords.filter(r => r.staffId != id); 
+        saveToLocalBackup(); 
+        await syncToGoogleSheet(); 
+        renderAll(); 
+        updateDashboard(); 
+        updateCharts(); 
+        showToast(`🗑️ ${staff?.nama} dipadam`); 
+        addNotification('Padam Staf', 'Staf dikeluarkan'); 
+    } 
+};
+
+window.openEditModal = function(id) {
+    if (currentUser && currentUser.role !== 'admin') { showToast('Hanya admin boleh edit staf', true); return; }
+    const staff = staffData.find(s => s.id == id);
+    if (staff) {
+        document.getElementById('editStaffId').value = staff.id;
+        document.getElementById('editStaffName').value = staff.nama;
+        document.getElementById('editStaffJawatan').value = staff.jawatan || '';
+        document.getElementById('editStaffDepartment').value = staff.jabatan;
+        document.getElementById('editStaffTarikhLapor').value = staff.tarikhLaporDiri || '';
+        document.getElementById('editStaffGajiPokok').value = staff.gajiPokokPermulaan || 0;
+        document.getElementById('editStaffKenaikan').value = staff.kenaikanTahunan || 0;
+        document.getElementById('editModal').classList.remove('hidden');
+    }
+};
+
+document.getElementById('saveEditBtn').onclick = async function() {
+    const id = document.getElementById('editStaffId').value;
+    const index = staffData.findIndex(s => s.id == id);
+    if (index !== -1) {
+        staffData[index] = {
+            ...staffData[index],
+            nama: document.getElementById('editStaffName').value,
+            jawatan: document.getElementById('editStaffJawatan').value,
+            jabatan: document.getElementById('editStaffDepartment').value,
+            tarikhLaporDiri: document.getElementById('editStaffTarikhLapor').value,
+            gajiPokokPermulaan: parseFloat(document.getElementById('editStaffGajiPokok').value) || 0,
+            kenaikanTahunan: parseFloat(document.getElementById('editStaffKenaikan').value) || 0
+        };
+        saveToLocalBackup(); 
+        await syncToGoogleSheet(); 
+        renderAll(); 
+        updateDashboard(); 
+        updateCharts();
+        document.getElementById('editModal').classList.add('hidden');
+        showToast('✅ Staf dikemaskini');
+        addNotification('Staf Dikemaskini', 'Maklumat staf telah diubah');
+    }
+};
+
+document.getElementById('closeEditModal').onclick = () => document.getElementById('editModal').classList.add('hidden');
+
+window.updateOTForStaff = async function(id) { 
+    const m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value); 
+    const val = parseFloat(document.getElementById(`ot_${id}`).value) || 0; 
+    await setOTRecord(id, y, m, val); 
+    showToast("✅ OT disimpan"); 
+};
+
+// ==================== SMART CALCULATOR ====================
+async function smartCalculate() { 
+    const m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value); 
+    for (const s of staffData) { 
+        const gajiSemasa = getStaffCurrentSalary(s, y);
+        let avg = staffData.filter(x => x.jabatan === s.jabatan).reduce((sum, x) => { const ot = getOTRecord(x.id, y, m); return sum + (ot ? ot.elaunOT : 0); }, 0) / (staffData.filter(x => x.jabatan === s.jabatan).length || 1); 
+        let suggested = Math.round(avg / 100) * 100 || 200; 
+        const maxAllowed = gajiSemasa * (1/3); 
+        if (suggested > maxAllowed) suggested = maxAllowed; 
+        await setOTRecord(s.id, y, m, Math.max(0, suggested)); 
+    } 
+    renderAll(); 
+    updateDashboard(); 
+    updateCharts(); 
+    showToast("🤖 Smart Calc selesai"); 
+    addNotification('Smart Calc', 'OT dioptimumkan mengikut had 1/3'); 
+}
+
+// ==================== EXPORT & PRINT FUNCTIONS ====================
+function exportToExcel() { 
+    const ws = [['Nama', 'Jawatan', 'Jabatan', 'Tahun Perkhidmatan', 'Gaji Semasa', 'Elaun OT', 'Total Gaji', 'Status 1/3']]; 
+    const m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value); 
+    staffData.forEach(s => { 
+        const ot = getOTRecord(s.id, y, m); const elaun = ot ? ot.elaunOT : 0; 
+        const gajiSemasa = getStaffCurrentSalary(s, y);
+        const tahun = calculateCurrentSalary(s.gajiPokokPermulaan, s.tarikhLaporDiri, s.kenaikanTahunan, y).yearsOfService;
+        const limit = gajiSemasa / 3; const status = elaun > limit ? 'MELEBIHI HAD' : 'DALAM HAD';
+        ws.push([s.nama, s.jawatan || '-', s.jabatan, tahun, gajiSemasa, elaun, gajiSemasa + elaun, status]); 
+    }); 
+    const wb = XLSX.utils.book_new(); 
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ws), 'eOT_Report'); 
+    XLSX.writeFile(wb, `eOT_EDHTAR_${y}_${m}.xlsx`); 
+    showToast("✅ Excel dieksport"); 
+}
+
+async function exportToPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF('landscape', 'mm', 'a4');
+    doc.setFontSize(16); 
+    doc.setTextColor(67, 56, 202); 
+    doc.text('e-OT EDHTAR - Laporan Elaun OT', 14, 20);
+    doc.setFontSize(10); 
+    doc.setTextColor(100, 100, 100);
+    const m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value);
+    doc.text(`Bulan: ${monthNames[m-1]} ${y} | Dicetak: ${new Date().toLocaleString()}`, 14, 30);
+    let yPos = 45;
+    staffData.forEach((s, idx) => {
+        if (yPos > 190) { doc.addPage(); yPos = 20; }
+        const ot = getOTRecord(s.id, y, m); const elaun = ot ? ot.elaunOT : 0;
+        const gaji = getStaffCurrentSalary(s, y);
+        doc.text(`${idx+1}. ${s.nama} (${s.jabatan})`, 14, yPos);
+        doc.text(`Gaji: RM${gaji.toFixed(2)}`, 80, yPos);
+        doc.text(`OT: RM${elaun.toFixed(2)}`, 130, yPos);
+        doc.text(`Total: RM${(gaji+elaun).toFixed(2)}`, 180, yPos);
+        yPos += 8;
+    });
+    doc.save(`eOT_Report_${y}_${m}.pdf`); 
+    showToast("✅ PDF dieksport");
+}
+
+function printReportStandard(type) { 
+    const win = window.open('', '_blank'); 
+    const m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value); 
+    let html = `<html><head><title>e-OT Report</title><style>body{font-family:Arial;padding:20px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px}th{background:#f0f0f0}</style></head><body><h1>e-OT EDHTAR</h1><h3>Bulan: ${monthNames[m-1]} ${y}</h3>`; 
+    if (type === 'ot_only') { 
+        html += `<table><thead><tr><th>Bil</th><th>Nama</th><th>Jawatan</th><th>Elaun OT (RM)</th></tr></thead><tbody>${staffData.map((s, i) => { const ot = getOTRecord(s.id, y, m); return `<tr><td>${i+1}</td><td>${s.nama}</td><td>${s.jawatan || '-'}</td><td class="text-right">RM ${ot ? ot.elaunOT.toFixed(2) : 0}</td></tr>`; }).join('')}</tbody></table>`; 
+    } else { 
+        html += `<table><thead><tr><th>Nama</th><th>Jawatan</th><th>Tahun Perkhidmatan</th><th>Gaji Semasa</th><th>Elaun OT</th><th>Total Gaji</th></tr></thead><tbody>${staffData.map(s => { const ot = getOTRecord(s.id, y, m); const elaun = ot ? ot.elaunOT : 0; const gaji = getStaffCurrentSalary(s, y); const tahun = calculateCurrentSalary(s.gajiPokokPermulaan, s.tarikhLaporDiri, s.kenaikanTahunan, y).yearsOfService; return `<tr><td>${s.nama}</td><td>${s.jawatan || '-'}</td><td>${tahun}</td><td class="text-right">RM ${gaji}</td><td class="text-right">RM ${elaun}</td><td class="text-right">RM ${gaji + elaun}</td></tr>`; }).join('')}</tbody></table>`; 
+    } 
+    html += `<p class="text-center mt-4">Dicetak: ${new Date().toLocaleString()}</p><script>window.print();<\/script></body></html>`; 
+    win.document.write(html); 
+    win.document.close(); 
+}
+
+function generateOTReport() { 
+    const m = parseInt(document.getElementById("reportMonth").value), y = parseInt(document.getElementById("reportYear").value); 
+    const exceed = [], safe = []; 
+    staffData.forEach(s => { const ot = getOTRecord(s.id, y, m); const elaun = ot ? ot.elaunOT : 0; const gaji = getStaffCurrentSalary(s, y); const limit = gaji / 3; if (elaun > limit) exceed.push(s); else safe.push(s); }); 
+    document.getElementById("exceedTableBody").innerHTML = exceed.map(s => { const ot = getOTRecord(s.id, y, m); const elaun = ot ? ot.elaunOT : 0; const gaji = getStaffCurrentSalary(s, y); const limit = gaji / 3; return `<tr><td class="px-4 py-2">${s.nama}</td><td class="px-4 py-2 text-right">RM ${gaji}</td><td class="px-4 py-2 text-right text-red-600">RM ${elaun}</td><td class="px-4 py-2 text-right">RM ${limit.toFixed(2)}</td><td class="px-4 py-2 text-right">${((elaun/gaji)*100).toFixed(1)}%</td></tr>`; }).join('') || '<tr><td colspan="5" class="text-center py-4">Tiada data</td></tr>';
+    document.getElementById("safeTableBody").innerHTML = safe.map(s => { const ot = getOTRecord(s.id, y, m); const elaun = ot ? ot.elaunOT : 0; const gaji = getStaffCurrentSalary(s, y); const limit = gaji / 3; return `<tr><td class="px-4 py-2">${s.nama}</td><td class="px-4 py-2 text-right">RM ${gaji}</td><td class="px-4 py-2 text-right text-green-600">RM ${elaun}</td><td class="px-4 py-2 text-right">RM ${limit.toFixed(2)}</td><td class="px-4 py-2 text-right">${((elaun/gaji)*100).toFixed(1)}%</td></tr>`; }).join('') || '<tr><td colspan="5" class="text-center py-4">Tiada data</td></tr>';
+}
+
+function updateMonthDisplay() { 
+    const m = parseInt(document.getElementById("currentOTMonth").value), y = parseInt(document.getElementById("currentOTYear").value); 
+    document.getElementById("selectedMonthDisplay").innerHTML = `${monthNames[m-1]} ${y}`; 
+}
+
+function updatePreview() {
+    const gaji = parseFloat(document.getElementById('newStaffGajiPokok').value) || 0;
+    const tarikh = document.getElementById('newStaffTarikhLapor').value;
+    const kenaikan = parseFloat(document.getElementById('newStaffKenaikan').value) || 0;
+    const tahun = parseInt(document.getElementById('currentYearForCalc').value) || 2026;
+    if (gaji > 0 && tarikh) {
+        const result = calculateCurrentSalary(gaji, tarikh, kenaikan, tahun);
+        document.getElementById('previewGajiAmount').innerHTML = `RM ${result.gajiSemasa.toFixed(2)}`;
+        document.getElementById('previewYearsOfService').innerHTML = result.yearsOfService;
+        document.getElementById('previewTotalKenaikan').innerHTML = result.totalKenaikan.toFixed(2);
+        document.getElementById('gajiPreview').classList.remove('hidden');
+    } else { 
+        document.getElementById('gajiPreview').classList.add('hidden'); 
+    }
+}
+
+function initMonthSelectors() { 
+    const sel = document.getElementById("currentOTMonth"); 
+    sel.innerHTML = monthShort.map((m, i) => `<option value="${i+1}">${m}</option>`).join(''); 
+    const rep = document.getElementById("reportMonth"); 
+    rep.innerHTML = monthShort.map((m, i) => `<option value="${i+1}">${m}</option>`).join(''); 
+    const now = new Date(); 
+    let pm = now.getMonth(), py = now.getFullYear(); 
+    if (pm === 0) { pm = 12; py--; } 
+    sel.value = pm; 
+    document.getElementById("currentOTYear").value = py; 
+    document.getElementById("currentYearForCalc").value = py; 
+    updateMonthDisplay(); 
+}
+
+function setCurrentDate() { 
+    const now = new Date(); 
+    document.getElementById("currentDate").innerHTML = now.toLocaleDateString('ms-MY', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }); 
+}
+
+// ==================== AUTHENTICATION ====================
+function checkAuth() { 
+    const s = sessionStorage.getItem("eot_user"); 
+    if (s) { 
+        currentUser = JSON.parse(s); 
+        if (USERS[currentUser.username]) { 
+            showMainApp(); 
+            return; 
+        } 
+    } 
+    showLogin(); 
+}
+
+function showLogin() { 
+    document.getElementById("loginOverlay").classList.remove("hidden-overlay"); 
+    document.getElementById("mainApp").style.display = "none"; 
+}
+
+function showMainApp() { 
+    document.getElementById("loginOverlay").classList.add("hidden-overlay"); 
+    document.getElementById("mainApp").style.display = "block"; 
+    const addSec = document.getElementById("addStaffSection"); 
+    const isAdmin = currentUser && currentUser.role === "admin";
+    if (isAdmin) addSec.style.display = "block"; 
+    else addSec.style.display = "none";
+    document.getElementById("currentUserRole").innerHTML = USERS[currentUser.username]?.roleName;
+    document.getElementById("userRoleBadge").innerHTML = USERS[currentUser.username]?.badge || '';
+    document.getElementById("userRoleBadge").className = `ml-2 px-2 py-0.5 rounded-full text-xs ${isAdmin ? 'bg-purple-600' : 'bg-blue-600'} text-white`;
+    loadFromGoogleSheet(); 
+    loadNotifications(); 
+    setCurrentDate(); 
+}
+
+function doLogin() { 
+    const u = document.getElementById("loginUsername").value.trim().toLowerCase(), p = document.getElementById("loginPassword").value; 
+    if (USERS[u] && USERS[u].password === p) { 
+        currentUser = { username: u, role: USERS[u].role }; 
+        sessionStorage.setItem("eot_user", JSON.stringify(currentUser)); 
+        showMainApp(); 
+        document.getElementById("loginError").classList.add("hidden"); 
+    } else { 
+        document.getElementById("loginError").classList.remove("hidden"); 
+    } 
+}
+
+function doLogout() { 
+    sessionStorage.removeItem("eot_user"); 
+    currentUser = null; 
+    showLogin(); 
+}
+
+// ==================== EVENT LISTENERS ====================
+document.getElementById("loginBtn").onclick = doLogin; 
+document.getElementById("logoutBtn").onclick = doLogout;
+document.getElementById("addStaffBtn").onclick = () => { 
+    const nama = document.getElementById("newStaffName").value.trim(); 
+    const jawatan = document.getElementById("newStaffJawatan").value.trim(); 
+    const jabatan = document.getElementById("newStaffDepartment").value; 
+    const tarikh = document.getElementById("newStaffTarikhLapor").value; 
+    const gaji = parseFloat(document.getElementById("newStaffGajiPokok").value); 
+    const kenaikan = parseFloat(document.getElementById("newStaffKenaikan").value) || 0; 
+    if (!nama || !jawatan || !tarikh || isNaN(gaji) || gaji <= 0) { 
+        showToast("Sila lengkapkan semua data", true); 
+        return; 
+    } 
+    addStaff(nama, jawatan, jabatan, tarikh, gaji, kenaikan); 
+    document.getElementById("newStaffName").value = ""; 
+    document.getElementById("newStaffJawatan").value = ""; 
+    document.getElementById("newStaffTarikhLapor").value = ""; 
+    document.getElementById("newStaffGajiPokok").value = ""; 
+    document.getElementById("newStaffKenaikan").value = ""; 
+    document.getElementById("gajiPreview").classList.add("hidden");
+};
+document.getElementById("forceSyncBtn").onclick = () => syncToGoogleSheet(); 
+document.getElementById("refreshOTDisplayBtn").onclick = () => { renderAll(); updateDashboard(); updateCharts(); updateMonthDisplay(); };
+document.getElementById("searchBtn").onclick = () => { currentSearchTerm = document.getElementById("searchStaffName").value; renderStaffOTList(); };
+document.getElementById("clearSearchBtn").onclick = () => { document.getElementById("searchStaffName").value = ""; currentSearchTerm = ""; renderStaffOTList(); };
+document.getElementById("smartCalcBtn").onclick = smartCalculate; 
+document.getElementById("exportExcelBtn").onclick = exportToExcel; 
+document.getElementById("exportPDFBtn").onclick = exportToPDF;
+document.getElementById("printOTOnlyBtn").onclick = () => printReportStandard('ot_only'); 
+document.getElementById("printGajiOnlyBtn").onclick = () => printReportStandard('gaji_only'); 
+document.getElementById("printFullBtn").onclick = () => printReportStandard('full');
+document.getElementById("openReportBtn").onclick = () => { document.getElementById("reportModal").classList.remove("hidden"); generateOTReport(); };
+document.getElementById("closeReportBtn").onclick = () => document.getElementById("reportModal").classList.add("hidden");
+document.getElementById("refreshReportBtn").onclick = generateOTReport;
+document.getElementById("printReportBtn").onclick = () => { const w = window.open('', '_blank'); w.document.write(document.getElementById("reportModal").innerHTML); w.document.close(); setTimeout(() => w.print(), 500); };
+document.getElementById("darkModeToggle").onclick = () => { darkMode = !darkMode; document.body.classList.toggle('dark-mode', darkMode); localStorage.setItem('eot_darkmode', darkMode); };
+document.getElementById("newStaffGajiPokok").addEventListener("input", updatePreview);
+document.getElementById("newStaffTarikhLapor").addEventListener("change", updatePreview);
+document.getElementById("newStaffKenaikan").addEventListener("input", updatePreview);
+document.getElementById("notificationBell").onclick = () => { 
+    const p = document.getElementById("notificationPanel"); 
+    p.classList.toggle("hidden"); 
+    if (!p.classList.contains("hidden")) { 
+        let list = document.getElementById("notificationList");
+        if(!list) {
+            list = document.createElement('div'); 
+            list.id = "notificationList"; 
+            p.appendChild(list);
+        }
+        list.innerHTML = notifications.length ? notifications.map(n => `<div class="p-3 border-b hover:bg-gray-50 cursor-pointer" onclick="window.markNotificationRead(${n.id})"><div class="font-bold">${n.title}</div><div class="text-xs text-gray-500">${n.message}</div><div class="text-xs text-gray-400">${new Date(n.timestamp).toLocaleTimeString()}</div></div>`).join('') : '<div class="p-3 text-center">Tiada notifikasi</div>'; 
+    } 
+};
+
+window.markNotificationRead = function(id) { 
+    const n = notifications.find(n => n.id === id); 
+    if (n) n.read = true; 
+    updateNotifBadge(); 
+    localStorage.setItem('eot_notifs', JSON.stringify(notifications)); 
+};
+
+if (localStorage.getItem('eot_darkmode') === 'true') { 
+    darkMode = true; 
+    document.body.classList.add('dark-mode'); 
+}
+
+initMonthSelectors(); 
+checkAuth();
+setInterval(() => { 
+    if (document.getElementById("mainApp").style.display === "block") loadFromGoogleSheet(); 
+}, 60000);
+</script>
+</body>
+</html>
